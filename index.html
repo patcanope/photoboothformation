@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Photobooth Formation</title>
+  <style>
+    :root {
+      --primary: #1e293b;
+      --accent: #2563eb;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--primary);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100dvh;
+      padding: 12px;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 10px;
+    }
+
+    header h1 {
+      font-size: 1.2rem;
+      font-weight: 700;
+    }
+
+    header p {
+      font-size: 0.85rem;
+      color: #64748b;
+    }
+
+    /* Sélecteur de photo */
+    .selector {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+      background: #e2e8f0;
+      padding: 4px;
+      border-radius: 999px;
+    }
+
+    .selector button {
+      border: none;
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      background: transparent;
+      color: #475569;
+      transition: all 0.2s;
+    }
+
+    .selector button.active {
+      background: var(--card);
+      color: var(--accent);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+    }
+
+    /* Zone Photobooth */
+    .stage-wrapper {
+      position: relative;
+      width: 100%;
+      max-width: 400px;
+      aspect-ratio: 677 / 1024;
+      background: #000;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.15);
+      touch-action: none;
+    }
+
+    /* Flux vidéo placé derrière le décor */
+    #video {
+      position: absolute;
+      /* Positionné autour de la zone de l'ovale droit */
+      top: 15%;
+      left: 48%;
+      width: 48%;
+      height: 42%;
+      object-fit: cover;
+      transform: translate(0px, 0px) scale(-1, 1); /* Miroir horizontal par défaut */
+      transform-origin: center center;
+      z-index: 1;
+    }
+
+    /* Image PNG avec trou transparent au-dessus */
+    #overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      pointer-events: none; /* Permet de toucher la vidéo dessous */
+      z-index: 2;
+    }
+
+    /* Aperçu après prise de photo */
+    #result-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      z-index: 3;
+      display: none;
+    }
+
+    /* Contrôles de zoom */
+    .controls-zoom {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      max-width: 400px;
+      margin-top: 10px;
+      background: var(--card);
+      padding: 8px 14px;
+      border-radius: 12px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+    }
+
+    .controls-zoom label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .controls-zoom input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+    }
+
+    /* Boutons d'action */
+    .actions {
+      display: flex;
+      gap: 10px;
+      width: 100%;
+      max-width: 400px;
+      margin-top: 12px;
+    }
+
+    .btn {
+      flex: 1;
+      padding: 14px;
+      border: none;
+      border-radius: 12px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 0.1s, opacity 0.2s;
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .btn-secondary {
+      background: #e2e8f0;
+      color: var(--primary);
+    }
+
+    .btn-success {
+      background: #16a34a;
+      color: #fff;
+    }
+
+    #error-msg {
+      display: none;
+      background: #fee2e2;
+      color: #991b1b;
+      padding: 12px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      max-width: 400px;
+      margin-bottom: 10px;
+      text-align: center;
+    }
+
+    canvas {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>Photobooth Formation</h1>
+    <p>Choisissez votre décor et ajustez votre visage</p>
+  </header>
+
+  <div id="error-msg"></div>
+
+  <!-- Choix entre femme.png et homme.png -->
+  <div class="selector" id="selector-bar">
+    <button type="button" class="active" data-img="femme.png" data-oval="femme">Modèle 1 (Femme)</button>
+    <button type="button" data-img="homme.png" data-oval="homme">Modèle 2 (Homme)</button>
+  </div>
+
+  <!-- Scène caméra + décor -->
+  <div class="stage-wrapper" id="stage">
+    <video id="video" autoplay playsinline muted></video>
+    <img id="overlay" src="femme.png" alt="Décor" />
+    <img id="result-img" alt="Votre photo souvenir" />
+  </div>
+
+  <!-- Réglage zoom -->
+  <div class="controls-zoom" id="zoom-bar">
+    <label for="zoom-slider">Zoom visage</label>
+    <input type="range" id="zoom-slider" min="0.6" max="2.2" step="0.05" value="1" />
+  </div>
+
+  <!-- Boutons principaux -->
+  <div class="actions" id="camera-actions">
+    <button type="button" class="btn btn-primary" id="btn-snap">📸 Prendre la photo</button>
+  </div>
+
+  <div class="actions" id="result-actions" style="display: none;">
+    <button type="button" class="btn btn-secondary" id="btn-retake">🔄 Recommencer</button>
+    <button type="button" class="btn btn-success" id="btn-download">⬇️ Enregistrer</button>
+  </div>
+
+  <canvas id="canvas"></canvas>
+
+  <script>
+    const video = document.getElementById('video');
+    const overlay = document.getElementById('overlay');
+    const resultImg = document.getElementById('result-img');
+    const canvas = document.getElementById('canvas');
+    const stage = document.getElementById('stage');
+    const zoomSlider = document.getElementById('zoom-slider');
+    const errorMsg = document.getElementById('error-msg');
+
+    const selectorButtons = document.querySelectorAll('.selector button');
+    const cameraActions = document.getElementById('camera-actions');
+    const resultActions = document.getElementById('result-actions');
+    const zoomBar = document.getElementById('zoom-bar');
+    const selectorBar = document.getElementById('selector-bar');
+
+    // Coordonnées relatives de placement vidéo selon le modèle choisi
+    const presets = {
+      femme: { top: 21, left: 49, width: 42, height: 34 },
+      homme: { top: 16, left: 50, width: 42, height: 36 }
+    };
+
+    let currentPreset = 'femme';
+    let offsetX = 0;
+    let offsetY = 0;
+    let scale = 1;
+    let isDragging = false;
+    let startX = 0;
+    let startY = 0;
+    let finalDataUrl = '';
+
+    // 1. Démarrage de la caméra frontale
+    async function initCamera() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: 'user',
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          },
+          audio: false
+        });
+        video.srcObject = stream;
+      } catch (err) {
+        errorMsg.style.display = 'block';
+        errorMsg.textContent = "Impossible d'accéder à la caméra. Vérifiez les autorisations de votre navigateur (HTTPS requis).";
+      }
+    }
+
+    // 2. Mise à jour position vidéo
+    function applyVideoTransform() {
+      const p = presets[currentPreset];
+      video.style.top = p.top + '%';
+      video.style.left = p.left + '%';
+      video.style.width = p.width + '%';
+      video.style.height = p.height + '%';
+      video.style.transform = `translate(${offsetX}px, ${offsetY}px) scale(${-scale}, ${scale})`;
+    }
+
+    // 3. Changement de décor (femme.png / homme.png)
+    selectorButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectorButtons.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        overlay.src = btn.dataset.img;
+        currentPreset = btn.dataset.oval;
+        offsetX = 0;
+        offsetY = 0;
+        scale = 1;
+        zoomSlider.value = 1;
+        applyVideoTransform();
+      });
+    });
+
+    // 4. Glisser le visage pour le centrer dans l'ovale
+    stage.addEventListener('pointerdown', (e) => {
+      if (resultImg.style.display === 'block') return;
+      isDragging = true;
+      startX = e.clientX - offsetX;
+      startY = e.clientY - offsetY;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!isDragging) return;
+      offsetX = e.clientX - startX;
+      offsetY = e.clientY - startY;
+      applyVideoTransform();
+    });
+
+    window.addEventListener('pointerup', () => {
+      isDragging = false;
+    });
+
+    // 5. Zoom
+    zoomSlider.addEventListener('input', (e) => {
+      scale = parseFloat(e.target.value);
+      applyVideoTransform();
+    });
+
+    // 6. Capture et fusion sur Canvas haute résolution
+    document.getElementById('btn-snap').addEventListener('click', () => {
+      const targetW = overlay.naturalWidth || 677;
+      const targetH = overlay.naturalHeight || 1024;
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d');
+
+      // Fond neutre au cas où
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, targetW, targetH);
+
+      // Calcul des proportions entre l'écran et le fichier haute résolution
+      const stageRect = stage.getBoundingClientRect();
+      const videoRect = video.getBoundingClientRect();
+
+      const ratioX = targetW / stageRect.width;
+      const ratioY = targetH / stageRect.height;
+
+      const drawX = (videoRect.left - stageRect.left) * ratioX;
+      const drawY = (videoRect.top - stageRect.top) * ratioY;
+      const drawW = videoRect.width * ratioX;
+      const drawH = videoRect.height * ratioY;
+
+      // Simulation exacte de object-fit: cover + effet miroir
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      if (vw && vh) {
+        const videoRatio = vw / vh;
+        const boxRatio = drawW / drawH;
+        let sx = 0, sy = 0, sw = vw, sh = vh;
+
+        if (videoRatio > boxRatio) {
+          sw = vh * boxRatio;
+          sx = (vw - sw) / 2;
+        } else {
+          sh = vw / boxRatio;
+          sy = (vh - sh) / 2;
+        }
+
+        ctx.save();
+        ctx.translate(drawX + drawW, drawY);
+        ctx.scale(-1, 1);
+        ctx.drawImage(video, sx, sy, sw, sh, 0, 0, drawW, drawH);
+        ctx.restore();
+      }
+
+      // Dessin de l'image PNG par-dessus
+      ctx.drawImage(overlay, 0, 0, targetW, targetH);
+
+      // Affichage du résultat
+      finalDataUrl = canvas.toDataURL('image/png');
+      resultImg.src = finalDataUrl;
+      resultImg.style.display = 'block';
+
+      cameraActions.style.display = 'none';
+      zoomBar.style.display = 'none';
+      selectorBar.style.display = 'none';
+      resultActions.style.display = 'flex';
+    });
+
+    // 7. Recommencer
+    document.getElementById('btn-retake').addEventListener('click', () => {
+      resultImg.style.display = 'none';
+      cameraActions.style.display = 'flex';
+      zoomBar.style.display = 'flex';
+      selectorBar.style.display = 'flex';
+      resultActions.style.display = 'none';
+    });
+
+    // 8. Télécharger / Partager
+    document.getElementById('btn-download').addEventListener('click', async () => {
+      const link = document.createElement('a');
+      link.download = `photobooth-${currentPreset}.png`;
+      link.href = finalDataUrl;
+      link.click();
+    });
+
+    applyVideoTransform();
+    initCamera();
+  </script>
+</body>
+</html>
